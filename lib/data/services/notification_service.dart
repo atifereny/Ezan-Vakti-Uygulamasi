@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../domain/kerahat.dart';
 import '../../domain/models/notification_prefs.dart';
 import '../../domain/models/prayer_times.dart';
 
@@ -274,14 +275,14 @@ class NotificationService {
 
       final kerahat = [
         ('sunrise', kerahatBase,     'Güneş doğuşu — Kerahat vakti',
-          'Sonraki 45 dakika nafile namaz kılınmaz.',
+          '',
           _toDateTime(date, times.sunrise)),
-        ('istiwa',  kerahatBase + 1, 'Öğle öncesi — Kerahat vakti',
-          'Öğle namazına 5 dakika kaldı, nafile kılınmaz.',
-          _toDateTime(date, times.dhuhr).subtract(const Duration(minutes: 5))),
-        ('sunset',  kerahatBase + 2, 'Akşam öncesi — Kerahat vakti',
-          'Güneş batışına 45 dakika kaldı, nafile kılınmaz.',
-          _toDateTime(date, times.maghrib).subtract(const Duration(minutes: 45))),
+        ('istiwa',  kerahatBase + 1, 'İstiva — Kerahat vakti',
+          '',
+          _toDateTime(date, times.dhuhr).subtract(const Duration(minutes: kerahatIstiwaMinutes))),
+        ('sunset',  kerahatBase + 2, 'Güneş batışı — Kerahat vakti',
+          '',
+          _toDateTime(date, times.maghrib).subtract(const Duration(minutes: kerahatSunsetMinutes))),
       ];
       for (final (key, id, title, body, dt) in kerahat) {
         if (prefs != null && !prefs.isKerahatEnabled(key)) continue;

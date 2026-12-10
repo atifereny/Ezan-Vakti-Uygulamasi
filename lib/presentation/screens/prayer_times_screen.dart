@@ -85,15 +85,17 @@ class PrayerTimesScreen extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              Opacity(
-                opacity: 0.5,
-                child: Transform.translate(
-                  offset: const Offset(0, 18),
-                  child: SvgPicture.asset(
-                    isDark
-                        ? 'assets/images/cami_dark.svg'
-                        : 'assets/images/cami.svg',
-                    fit: BoxFit.fill,
+              RepaintBoundary(
+                child: Opacity(
+                  opacity: 0.5,
+                  child: Transform.translate(
+                    offset: const Offset(0, 18),
+                    child: SvgPicture.asset(
+                      isDark
+                          ? 'assets/images/cami_dark.svg'
+                          : 'assets/images/cami.svg',
+                      fit: BoxFit.fill,
+                    ),
                   ),
                 ),
               ),
@@ -104,10 +106,12 @@ class PrayerTimesScreen extends StatelessWidget {
               ),
               // Sayaç (merkez)
               Center(
-                child: CountdownCard(
-                  prayerTimes: prayerTimes!,
-                  tomorrowFajr: tomorrowFajr,
-                  heroMode: true,
+                child: RepaintBoundary(
+                  child: CountdownCard(
+                    prayerTimes: prayerTimes!,
+                    tomorrowFajr: tomorrowFajr,
+                    heroMode: true,
+                  ),
                 ),
               ),
               // Dini gün bildirimi (alt; bugün/yarın bir dini gün yoksa görünmez)

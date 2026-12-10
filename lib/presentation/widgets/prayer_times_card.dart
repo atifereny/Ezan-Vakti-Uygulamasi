@@ -44,7 +44,7 @@ class _PrayerTimesCardState extends State<PrayerTimesCard> {
     final nextPrayer = widget.prayerTimes.nextPrayer;
 
     return Card(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

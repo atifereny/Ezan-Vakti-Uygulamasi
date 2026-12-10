@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 
 import '../../core/constants/app_colors.dart';
+import '../../domain/kerahat.dart';
 import '../../domain/models/notification_prefs.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
@@ -268,9 +270,9 @@ class _KerahatSection extends StatelessWidget {
   const _KerahatSection({required this.prefs, required this.onChanged});
 
   static const _kerahat = [
-    ('sunrise', 'Güneş Doğuşu', 'Doğuştan 45 dk sonrasına kadar'),
-    ('istiwa',  'İstiva Vakti',  'Öğle namazından 5 dk önce'),
-    ('sunset',  'Güneş Batışı',  'Batıştan 45 dk öncesinde'),
+    ('sunrise', 'Güneş Doğuşu', 'Doğuştan $kerahatSunriseMinutes dk sonrasına kadar'),
+    ('istiwa',  'İstiva Vakti',  'Öğle namazından $kerahatIstiwaMinutes dk önce'),
+    ('sunset',  'Güneş Batışı',  'Batıştan $kerahatSunsetMinutes dk öncesinde'),
   ];
 
   @override
@@ -288,6 +290,29 @@ class _KerahatSection extends StatelessWidget {
                   onChanged(prefs.copyWithKerahat(_kerahat[i].$1, v)),
             ),
           ],
+          const Divider(height: 1, indent: 16, color: kOutline),
+          InkWell(
+            onTap: () => launchUrl(
+              Uri.parse(kerahatSourceUrl),
+              mode: LaunchMode.externalApplication,
+            ),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.open_in_new, size: 16, color: kMuted),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Süreler: Diyanet Din İşleri Yüksek Kurulu fetvası '
+                      '(istiva: öğleye yaklaşık $kerahatIstiwaMinutes dk kala)',
+                      style: TextStyle(fontSize: 11, color: kMuted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

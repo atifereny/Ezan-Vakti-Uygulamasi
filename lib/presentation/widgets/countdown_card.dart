@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../domain/kerahat.dart';
 import '../../domain/models/prayer_times.dart';
 
 class CountdownCard extends StatefulWidget {
@@ -29,10 +30,6 @@ class _CountdownCardState extends State<CountdownCard> {
   bool _isKerahat = false;
   String _kerahatLabel = '';
   String? _kerahatApproaching;
-
-  static const int _sunriseDuration = 45;
-  static const int _istiwaDuration = 5;
-  static const int _sunsetDuration = 45;
 
   @override
   void initState() {
@@ -104,20 +101,21 @@ class _CountdownCardState extends State<CountdownCard> {
   }
 
   (bool, String) _getKerahat(int nowMin, Map<String, int> m) {
-    final sunrise = m['Güneş'] ?? 0;
-    final dhuhr = m['Öğle'] ?? 0;
-    final maghrib = m['Akşam'] ?? 0;
-
-    if (nowMin >= sunrise && nowMin < sunrise + _sunriseDuration) {
-      return (true, 'Güneş doğuşu kerahat vaktindesiniz');
-    }
-    if (nowMin >= dhuhr - _istiwaDuration && nowMin < dhuhr) {
-      return (true, 'İstiwa (öğle) kerahat vaktindesiniz');
-    }
-    if (nowMin >= maghrib - _sunsetDuration && nowMin < maghrib) {
-      return (true, 'Güneş batışı kerahat vaktindesiniz');
-    }
-    return (false, '');
+    final w = activeKerahat(
+      nowMin,
+      sunrise: m['Güneş'] ?? 0,
+      dhuhr: m['Öğle'] ?? 0,
+      maghrib: m['Akşam'] ?? 0,
+    );
+    if (w == null) return (false, '');
+    return (
+      true,
+      switch (w.kind) {
+        KerahatKind.sunrise => 'Güneş doğuşu kerahat vaktindesiniz',
+        KerahatKind.istiwa => 'İstiwa (öğle) kerahat vaktindesiniz',
+        KerahatKind.sunset => 'Güneş batışı kerahat vaktindesiniz',
+      }
+    );
   }
 
   String? _getKerahatApproaching(int nowMin, Map<String, int> m) {
@@ -131,7 +129,7 @@ class _CountdownCardState extends State<CountdownCard> {
       return 'Kerahat vaktine ${_fmtMins(mins)} kaldı';
     }
 
-    final sunsetKerahat = maghrib - _sunsetDuration;
+    final sunsetKerahat = maghrib - kerahatSunsetMinutes;
     if (nowMin >= asr && nowMin < sunsetKerahat) {
       final mins = sunsetKerahat - nowMin;
       return 'Kerahat vaktine ${_fmtMins(mins)} kaldı';
@@ -163,7 +161,12 @@ class _CountdownCardState extends State<CountdownCard> {
     final String m = (_remaining.inMinutes % 60).toString().padLeft(2, '0');
     final String s = (_remaining.inSeconds % 60).toString().padLeft(2, '0');
 
-    if (widget.heroMode) return _buildHero(cs, h, m, s);
+    if (widget.heroMode) {
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+        child: _buildHero(cs, h, m, s),
+      );
+    }
 
     final Color bgColor = _isKerahat
         ? (isDark ? const Color(0xFF3B1111) : const Color(0xFFFFEBEE))
@@ -278,14 +281,17 @@ class _CountdownCardState extends State<CountdownCard> {
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            '$h:$m:$s',
-            style: TextStyle(
-              color: cs.onSurface,
-              fontSize: 54,
-              fontWeight: FontWeight.w500,
-              letterSpacing: 6,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              '$h:$m:$s',
+              style: TextStyle(
+                color: cs.onSurface,
+                fontSize: 54,
+                fontWeight: FontWeight.w500,
+                letterSpacing: 6,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ] else
@@ -307,12 +313,17 @@ class _CountdownCardState extends State<CountdownCard> {
                 const Icon(Icons.warning_amber_rounded,
                     color: Colors.white, size: 15),
                 const SizedBox(width: 6),
-                Text(
-                  _kerahatLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    _kerahatLabel,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -333,12 +344,17 @@ class _CountdownCardState extends State<CountdownCard> {
                 const Icon(Icons.access_time_rounded,
                     color: Colors.white, size: 15),
                 const SizedBox(width: 6),
-                Text(
-                  _kerahatApproaching!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                Flexible(
+                  child: Text(
+                    _kerahatApproaching!,
+                    maxLines: 2,
+                    textAlign: TextAlign.center,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
