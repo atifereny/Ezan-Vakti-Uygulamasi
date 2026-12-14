@@ -70,6 +70,10 @@ class _NotificationSettingsScreenState
               prefs: _prefs,
               onChanged: _update,
             ),
+            const SizedBox(height: 16),
+            _SectionHeader(label: 'Cuma Modu'),
+            const SizedBox(height: 8),
+            _CumaSection(prefs: _prefs, onChanged: _update),
           ],
         ),
       ),
@@ -253,6 +257,71 @@ class _PrayerNotifTileState extends State<_PrayerNotifTile> {
                 ],
               ),
               const SizedBox(height: 4),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ── Cuma modu ─────────────────────────────────────────────────────────────────
+
+class _CumaSection extends StatelessWidget {
+  final NotificationPrefs prefs;
+  final void Function(NotificationPrefs) onChanged;
+
+  const _CumaSection({required this.prefs, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.mosque_outlined, size: 18, color: kMuted),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Cuma selası bildirimi',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w500, color: kOnSurface)),
+                      Text('Cuma günü ana ekranda sela saati de görünür',
+                          style: TextStyle(fontSize: 11, color: kMuted)),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: prefs.cumaEnabled,
+                  onChanged: (v) => onChanged(prefs.copyWithCuma(v)),
+                ),
+              ],
+            ),
+            if (prefs.cumaEnabled) ...[
+              const SizedBox(height: 4),
+              const Text('Öğle vaktinden kaç dakika önce',
+                  style: TextStyle(fontSize: 11, color: kMuted)),
+              const SizedBox(height: 6),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final m in NotificationPrefs.selaOptions)
+                    ButtonSegment(value: m, label: Text('$m dk')),
+                ],
+                selected: {prefs.selaMinutes},
+                onSelectionChanged: (s) => onChanged(prefs.copyWithSelaMinutes(s.first)),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Sela saati camiden camiye değişir; resmî bir dakika yok, 45 dk yaygın.',
+                style: TextStyle(fontSize: 11, color: kMuted),
+              ),
             ],
           ],
         ),

@@ -75,6 +75,15 @@ class _PrayerTimesCardState extends State<PrayerTimesCard> {
               ),
             ),
 
+            if (widget.prayerTimes.estimated)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Tahmini vakitler (bağlantı yok); internet gelince güncellenecek.',
+                  style: TextStyle(fontSize: 12, color: cs.error),
+                ),
+              ),
+
             // Yatsı sonrası mesajı
             if (nextPrayer == null)
               Padding(

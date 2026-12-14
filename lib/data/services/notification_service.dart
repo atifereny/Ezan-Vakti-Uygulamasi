@@ -80,40 +80,28 @@ class NotificationService {
 
   // ── Kalıcı bildirim ──────────────────────────────────────────────────────────
 
+  // Geri sayımı bildirimin kendi kronometresi (Android) sayar; saniyede bir güncelleme yapmak
+  // ana iş parçacığını her saniye meşgul edip kaydırmayı takıltıyordu. Yalnız vakit
+  // değişince bildirim yenilenir.
   static void startLiveNotification(PrayerTimes times, {String? tomorrowFajr}) {
     _liveTimer?.cancel();
-    showPersistentNotification(times, tomorrowFajr: tomorrowFajr);
+    final now  = DateTime.now();
+    final next = times.nextPrayer;
+    DateTime? nextDt;
 
-    _liveTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      final now  = DateTime.now();
-      final next = times.nextPrayer;
-      DateTime? nextDt;
+    if (next != null) {
+      nextDt = _toDateTime(DateTime(now.year, now.month, now.day), next.time);
+    } else if (tomorrowFajr != null) {
+      nextDt = _toDateTime(DateTime(now.year, now.month, now.day + 1), tomorrowFajr);
+    }
 
-      if (next != null) {
-        nextDt = _toDateTime(DateTime(now.year, now.month, now.day), next.time);
-      } else if (tomorrowFajr != null) {
-        nextDt = _toDateTime(DateTime(now.year, now.month, now.day + 1), tomorrowFajr);
-      }
-
-      if (nextDt == null) {
-        _liveTimer?.cancel();
-        await showPersistentNotification(times, tomorrowFajr: tomorrowFajr);
-        return;
-      }
-      final remaining = nextDt.difference(now);
-      if (remaining.isNegative) {
-        await showPersistentNotification(times, tomorrowFajr: tomorrowFajr);
-        return;
-      }
-
-      final hh = remaining.inHours.toString().padLeft(2, '0');
-      final mm = (remaining.inMinutes % 60).toString().padLeft(2, '0');
-      final ss = (remaining.inSeconds % 60).toString().padLeft(2, '0');
-
-      await showPersistentNotification(
-        times, tomorrowFajr: tomorrowFajr, countdown: '$hh:$mm:$ss',
+    showPersistentNotification(times, tomorrowFajr: tomorrowFajr, countdownTo: nextDt);
+    if (nextDt != null) {
+      _liveTimer = Timer(
+        nextDt.difference(now) + const Duration(seconds: 1),
+        () => startLiveNotification(times, tomorrowFajr: tomorrowFajr),
       );
-    });
+    }
   }
 
   static void stopLiveNotification() {
@@ -124,7 +112,7 @@ class NotificationService {
   static Future<void> showPersistentNotification(
     PrayerTimes times, {
     String? tomorrowFajr,
-    String? countdown,
+    DateTime? countdownTo,
   }) async {
     if (!_initialized) return;
 
@@ -143,9 +131,7 @@ class NotificationService {
 
     final String title;
     if (dative != null) {
-      title = countdown != null
-          ? '$period  ·  $dative  $countdown'
-          : '$period  ·  $dative';
+      title = '$period  ·  $dative';
     } else {
       title = period;
     }
@@ -169,7 +155,10 @@ class NotificationService {
           autoCancel: false,
           playSound: false,
           enableVibration: false,
-          showWhen: false,
+          showWhen: countdownTo != null,
+          when: countdownTo?.millisecondsSinceEpoch,
+          usesChronometer: countdownTo != null,
+          chronometerCountDown: countdownTo != null,
           color: const Color(0xFF7A5C2E),
         ),
       ),
@@ -221,11 +210,11 @@ class NotificationService {
     final todayStart = DateTime(now.year, now.month, now.day);
 
     for (final times in days) {
-      final date      = DateTime(now.year, now.month, times.day);
+      final date      = times.date ?? DateTime(now.year, now.month, times.day);
       final dayOffset = date.difference(todayStart).inDays;
       if (dayOffset < 0 || dayOffset > 30) continue;
 
-      // ID şeması (30 ID/gün): +0..5 tam vakit, +6..11 45dk öncesi, +12..14 kerahat
+      // ID şeması (30 ID/gün): +0..5 tam vakit, +6..11 45dk öncesi, +12..14 kerahat, +15 Cuma selası
       final idBase      = 10 + dayOffset * 30;
       final earlyBase   = idBase + 6;
       final kerahatBase = idBase + 12;
@@ -284,6 +273,23 @@ class NotificationService {
           '',
           _toDateTime(date, times.maghrib).subtract(const Duration(minutes: kerahatSunsetMinutes))),
       ];
+      // Cuma modu: sela, öğle vaktinden [selaMinutes] dk önce
+      if (date.weekday == DateTime.friday && (prefs == null || prefs.cumaEnabled)) {
+        final sela = _toDateTime(date, times.dhuhr)
+            .subtract(Duration(minutes: prefs?.selaMinutes ?? 45));
+        if (sela.isAfter(now)) {
+          await _schedule(
+            id: idBase + 15,
+            title: 'Cuma selası',
+            body: 'Cuma namazı saat ${times.dhuhr}.',
+            dateTime: sela,
+            channelId: 'prayer_channel',
+            channelName: 'Namaz Vakitleri',
+            color: const Color(0xFF7A5C2E),
+          );
+        }
+      }
+
       for (final (key, id, title, body, dt) in kerahat) {
         if (prefs != null && !prefs.isKerahatEnabled(key)) continue;
         if (dt.isAfter(now)) {

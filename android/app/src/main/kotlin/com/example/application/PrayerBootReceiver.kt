@@ -6,99 +6,95 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import org.json.JSONArray
 import java.util.Calendar
 
 /**
- * Cihaz yeniden başladığında veya uygulama güncellendiğinde
- * SharedPreferences cache'inden namaz alarmlarını yeniden kurar.
- * Flutter engine bağımlılığı yoktur; saf Kotlin.
+ * Cihaz yeniden başladığında veya uygulama güncellendiğinde, Dart'ın yazdığı gün bazlı
+ * önbellekten (prayer_cache_v2) alarmları ve widget yenilemesini yeniden kurar.
+ * Flutter motoru gerekmez. Plan, lib/data/services/notification_service.dart'taki
+ * scheduleUpcoming ile aynı kimlik şemasını ve metinleri kullanır (30 kimlik/gün):
+ * +0..5 vakit, +6..11 erken uyarı, +12..14 kerahat, +15 Cuma selası.
  */
 class PrayerBootReceiver : BroadcastReceiver() {
 
+    // lib/domain/kerahat.dart ile aynı tutulmalı
+    private val sunriseMin = 45
+    private val istiwaMin = 10
+    private val sunsetMin = 45
+
     override fun onReceive(context: Context, intent: Intent) {
         try {
-            val prefs = context.getSharedPreferences(
-                "FlutterSharedPreferences", Context.MODE_PRIVATE
-            )
-            val cal = Calendar.getInstance()
-            val currentMonthKey = monthKey(cal)
-
-            // Önce ana cache'i dene, sonra ön-cache'i (ay sonu önceden çekilmiş olabilir)
-            val jsonData: JSONArray = run {
-                val month = prefs.getString("flutter.prayer_cache_month", null)
-                val data  = prefs.getString("flutter.prayer_cache_data",  null)
-                if (month == currentMonthKey && data != null) {
-                    return@run JSONArray(data)
-                }
-                val nextMonth = prefs.getString("flutter.prayer_cache_month_next", null)
-                val nextData  = prefs.getString("flutter.prayer_cache_data_next",  null)
-                if (nextMonth == currentMonthKey && nextData != null) {
-                    return@run JSONArray(nextData)
-                }
-                return // Cache yok veya bayat; uygulama açılınca kurar
-            }
-
-            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val showPi = PendingIntent.getActivity(
-                context, 0,
-                context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(),
-                pendingFlags()
-            )
-
-            val today = cal.get(Calendar.DAY_OF_MONTH)
-            val year  = cal.get(Calendar.YEAR)
-            val month = cal.get(Calendar.MONTH) + 1 // Calendar.MONTH is 0-based
-
-            for (i in 0 until jsonData.length()) {
-                val entry     = jsonData.getJSONObject(i)
-                val day       = entry.getInt("day")
-                val dayOffset = day - today
-                if (dayOffset < 0 || dayOffset > 30) continue
-
-                val idBase      = 10 + dayOffset * 30
-                val kerahatBase = 20 + dayOffset * 30
-
-                val fajr    = entry.getString("fajr")
-                val sunrise = entry.getString("sunrise")
-                val dhuhr   = entry.getString("dhuhr")
-                val asr     = entry.getString("asr")
-                val maghrib = entry.getString("maghrib")
-                val isha    = entry.getString("isha")
-
-                // Namaz vakitleri
-                listOf(
-                    Triple(idBase,     "İmsak Vakti",  fajr),
-                    Triple(idBase + 1, "Güneş Vakti",  sunrise),
-                    Triple(idBase + 2, "Öğle Vakti",   dhuhr),
-                    Triple(idBase + 3, "İkindi Vakti", asr),
-                    Triple(idBase + 4, "Akşam Vakti",  maghrib),
-                    Triple(idBase + 5, "Yatsı Vakti",  isha),
-                ).forEach { (id, title, timeStr) ->
-                    val ms = toEpochMillis(year, month, day, timeStr)
-                    if (ms > System.currentTimeMillis()) {
-                        schedule(context, am, showPi, id, title,
-                            "$timeStr — Vakit girdi.", ms, "prayer_channel")
-                    }
-                }
-
-                // Kerahat vakitleri
-                listOf(
-                    Triple(kerahatBase,     "Güneş doğuşu — Kerahat",
-                        toEpochMillis(year, month, day, sunrise)),
-                    Triple(kerahatBase + 1, "Öğle öncesi — Kerahat",
-                        toEpochMillis(year, month, day, dhuhr) - 5 * 60_000L),
-                    Triple(kerahatBase + 2, "Akşam öncesi — Kerahat",
-                        toEpochMillis(year, month, day, maghrib) - 45 * 60_000L),
-                ).forEach { (id, title, ms) ->
-                    if (ms > System.currentTimeMillis()) {
-                        schedule(context, am, showPi, id, title,
-                            "Nafile namaz kılınmaz.", ms, "kerahat_channel")
-                    }
-                }
-            }
+            WidgetRenderer.updateAll(context)
+        } catch (_: Exception) {
+        }
+        try {
+            scheduleAlarms(context)
         } catch (_: Exception) {
             // Boot receiver asla crash etmemeli
+        }
+    }
+
+    private fun scheduleAlarms(context: Context) {
+        val days = PrayerData.load(context) ?: return // Önbellek yok; uygulama açılınca kurar
+        val prefs = context.getSharedPreferences(PrayerData.FLUTTER_PREFS, Context.MODE_PRIVATE)
+        fun bool(k: String) = if (prefs.contains(k)) prefs.getBoolean(k, true) else true
+        fun int(k: String, d: Int) = if (prefs.contains(k)) prefs.getLong(k, d.toLong()).toInt() else d
+
+        val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val showPi = PendingIntent.getActivity(
+            context, 0,
+            context.packageManager.getLaunchIntentForPackage(context.packageName) ?: Intent(),
+            pendingFlags()
+        )
+        val nowMs = System.currentTimeMillis()
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+
+        for (offset in 0..30) {
+            val date = PrayerData.addDays(today, offset)
+            val t = days[PrayerData.key(date)] ?: continue
+            if (t.size < 6) continue
+            val idBase = 10 + offset * 30
+
+            for (i in 0..5) {
+                val name = PrayerData.NAMES[i]
+                if (!bool("flutter.notif_enabled_$name")) continue
+                val at = PrayerData.epoch(date, t[i])
+                if (at > nowMs) {
+                    schedule(context, am, showPi, idBase + i,
+                        "$name vakti girdi", "Saat ${t[i]} — $name namazı kılınabilir.", at, "prayer_channel")
+                }
+                if (bool("flutter.notif_early_$name")) {
+                    val min = int("flutter.notif_early_min_$name", 15)
+                    val early = at - min * 60_000L
+                    if (early > nowMs) {
+                        schedule(context, am, showPi, idBase + 6 + i,
+                            "$name vaktine $min dk kaldı", "$name vakti saat ${t[i]}'de girecek.",
+                            early, "prayer_channel")
+                    }
+                }
+            }
+
+            val kerahat = listOf(
+                Triple("sunrise", "Güneş doğuşu — Kerahat vakti", PrayerData.epoch(date, t[1])),
+                Triple("istiwa", "İstiva — Kerahat vakti", PrayerData.epoch(date, t[2]) - istiwaMin * 60_000L),
+                Triple("sunset", "Güneş batışı — Kerahat vakti", PrayerData.epoch(date, t[4]) - sunsetMin * 60_000L),
+            )
+            kerahat.forEachIndexed { j, (key, title, at) ->
+                if (bool("flutter.notif_kerahat_$key") && at > nowMs) {
+                    schedule(context, am, showPi, idBase + 12 + j, title, "", at, "kerahat_channel")
+                }
+            }
+
+            if (date.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY && bool("flutter.notif_cuma")) {
+                val sela = PrayerData.epoch(date, t[2]) - int("flutter.notif_sela_min", 45) * 60_000L
+                if (sela > nowMs) {
+                    schedule(context, am, showPi, idBase + 15, "Cuma selası",
+                        "Cuma namazı saat ${t[2]}.", sela, "prayer_channel")
+                }
+            }
         }
     }
 
@@ -115,20 +111,6 @@ class PrayerBootReceiver : BroadcastReceiver() {
         }
         val pi = PendingIntent.getBroadcast(context, id, intent, pendingFlags())
         am.setAlarmClock(AlarmManager.AlarmClockInfo(epochMillis, showPi), pi)
-    }
-
-    private fun toEpochMillis(year: Int, month: Int, day: Int, timeStr: String): Long {
-        val (h, m) = timeStr.split(":").map { it.toInt() }
-        return Calendar.getInstance().apply {
-            set(year, month - 1, day, h, m, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-    }
-
-    private fun monthKey(cal: Calendar): String {
-        val y = cal.get(Calendar.YEAR)
-        val m = (cal.get(Calendar.MONTH) + 1).toString().padStart(2, '0')
-        return "$y-$m"
     }
 
     private fun pendingFlags() =

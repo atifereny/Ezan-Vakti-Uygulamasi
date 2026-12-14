@@ -35,6 +35,17 @@ class PrayerTimesScreen extends StatelessWidget {
     return Scaffold(body: _buildBody(context));
   }
 
+  // Cuma günü ve Cuma modu açıksa sela saati ("11:45"), değilse null.
+  String? _selaTime() {
+    final p = prayerTimes;
+    if (p == null || !notifPrefs.cumaEnabled || DateTime.now().weekday != DateTime.friday) {
+      return null;
+    }
+    final parts = p.dhuhr.split(':');
+    final m = int.parse(parts[0]) * 60 + int.parse(parts[1]) - notifPrefs.selaMinutes;
+    return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+  }
+
   Widget _buildBody(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
@@ -102,7 +113,11 @@ class PrayerTimesScreen extends StatelessWidget {
               // Konum + tarih bilgisi (üst)
               Positioned(
                 top: 10, left: 16, right: 16,
-                child: _HeroInfoRow(city: city, district: district),
+                child: _HeroInfoRow(
+                  city: city,
+                  district: district,
+                  selaTime: _selaTime(),
+                ),
               ),
               // Sayaç (merkez)
               Center(
@@ -143,6 +158,7 @@ class PrayerTimesScreen extends StatelessWidget {
 class _HeroInfoRow extends StatelessWidget {
   final String city;
   final String district;
+  final String? selaTime;
 
   static const _hijriMonths = [
     'Muharrem', 'Safer', 'Rebiülevvel', 'Rebiülahir',
@@ -155,7 +171,7 @@ class _HeroInfoRow extends StatelessWidget {
     'Cuma', 'Cumartesi', 'Pazar',
   ];
 
-  const _HeroInfoRow({required this.city, required this.district});
+  const _HeroInfoRow({required this.city, required this.district, this.selaTime});
 
   @override
   Widget build(BuildContext context) {
@@ -189,6 +205,15 @@ class _HeroInfoRow extends StatelessWidget {
                 fontSize: 11,
               ),
             ),
+            if (selaTime != null)
+              Text(
+                'Cuma selası $selaTime',
+                style: TextStyle(
+                  color: cs.primary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
           ],
         ),
         const Spacer(),

@@ -11,11 +11,17 @@ class UpdateInfo {
   final String version; // "1.2.0" (başındaki v atılmış)
   final String url; // release sayfası
   final String notes; // release açıklaması (boş olabilir)
+  final String? apkUrl; // release'teki .apk dosyası (uygulama içi indirme için)
+  final int? apkSize; // bayt
+  final String? apkSha256; // GitHub'ın verdiği özet ("sha256:" önekiyle gelirse atılmış)
 
   const UpdateInfo({
     required this.version,
     required this.url,
     required this.notes,
+    this.apkUrl,
+    this.apkSize,
+    this.apkSha256,
   });
 }
 
@@ -56,10 +62,19 @@ class UpdateService {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getString(_dismissedKey) == latest) return null;
 
+      final apk = ((json['assets'] as List<dynamic>?) ?? const [])
+          .cast<Map<String, dynamic>>()
+          .where((a) => (a['name'] as String? ?? '').toLowerCase().endsWith('.apk'))
+          .firstOrNull;
+      final digest = apk?['digest'] as String?;
+
       return UpdateInfo(
         version: latest,
         url: url,
         notes: ((json['body'] as String?) ?? '').trim(),
+        apkUrl: apk?['browser_download_url'] as String?,
+        apkSize: (apk?['size'] as num?)?.toInt(),
+        apkSha256: digest != null && digest.startsWith('sha256:') ? digest.substring(7) : null,
       );
     } catch (e) {
       debugPrint('UpdateService: kontrol başarısız → $e');

@@ -73,6 +73,8 @@ class StorageService {
   static const _notifEarlyPrefix    = 'notif_early_';
   static const _notifEarlyMinPrefix = 'notif_early_min_';
   static const _notifKerahatPrefix  = 'notif_kerahat_';
+  static const _notifCumaKey        = 'notif_cuma';
+  static const _notifSelaMinKey     = 'notif_sela_min';
 
   Future<void> saveNotifPrefs(NotificationPrefs notifPrefs) async {
     final prefs = await SharedPreferences.getInstance();
@@ -84,6 +86,8 @@ class StorageService {
     for (final key in NotificationPrefs.kerahatKeys) {
       await prefs.setBool('$_notifKerahatPrefix$key', notifPrefs.isKerahatEnabled(key));
     }
+    await prefs.setBool(_notifCumaKey, notifPrefs.cumaEnabled);
+    await prefs.setInt(_notifSelaMinKey, notifPrefs.selaMinutes);
   }
 
   Future<NotificationPrefs> loadNotifPrefs() async {
@@ -105,6 +109,8 @@ class StorageService {
         for (final key in NotificationPrefs.kerahatKeys)
           key: prefs.getBool('$_notifKerahatPrefix$key') ?? true,
       },
+      cumaEnabled: prefs.getBool(_notifCumaKey) ?? true,
+      selaMinutes: prefs.getInt(_notifSelaMinKey) ?? 45,
     );
   }
 }

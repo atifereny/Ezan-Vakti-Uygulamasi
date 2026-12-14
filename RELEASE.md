@@ -23,9 +23,14 @@ flutter build apk --release
 ```
 Çıktı: `build/app/outputs/flutter-apk/app-release.apk`
 
-> **İmzalama:** release şu an **debug anahtarıyla** imzalanıyor (`android/app/build.gradle.kts`).
-> Anahtar değişirse kullanıcılar güncelleyemez, kaldırıp yeniden kurması gerekir. Kendi anahtarına
-> geçmeden önce bunu göze al; geçtikten sonra aynı anahtarı **her zaman** kullan ve yedekle.
+> **İmzalama (önemli):** release APK'ları `E:/Projects/islamic_app/release-key/ezan-release.keystore`
+> ile imzalanır; şifreler `android/key.properties`'te (ikisi de git'e girmez).
+> Bu anahtar, v1.0.0–v1.3.0'ı imzalayan anahtarın aynısıdır (SHA-256 `FFDE6770…91FB`); bu yüzden
+> kurulu uygulamanın üstüne veri kaybı olmadan güncellenir.
+> - **Anahtarı ve `key.properties`'i yedekle** (USB / bulut). Kaybolursa mevcut kullanıcılar
+>   uygulamayı silip yeniden kurmak zorunda kalır, kaza/zikir verileri gider.
+> - Başka bilgisayardan release çıkarmak için ikisini de oraya kopyala, `storeFile` yolunu düzelt.
+> - Kontrol: `apksigner verify --print-certs app-release.apk` → SHA-256 yukarıdakiyle aynı olmalı.
 
 ## 4. Telefonda dene
 - [ ] APK'yı kur, açılışta vakitler geliyor mu, bildirim izni, kerahat bildirimleri, widget.
@@ -50,3 +55,5 @@ gh release create vX.Y.Z EzanVakti-X.Y.Z.apk --title "Ezan Vakti X.Y.Z" --notes 
 
 ## 7. Sonra
 - [ ] Eski bir sürümü olan telefonda açıp güncelleme penceresinin geldiğini doğrula.
+- [ ] Uygulama içi güncelleme: "İndir" → ilerleme çubuğu → Android kurulum ekranı. Release'te **tek bir `.apk`** dosyası olmalı;
+      uygulama ilk `.apk` dosyasını indirir. (GitHub'ın verdiği SHA-256 özeti varsa doğrulanır.)

@@ -58,7 +58,7 @@ Türkiye'deki namaz vakitlerini takip etmek için geliştirilmiş Flutter uygula
 - Her vakit için ayrı ayrı açılıp kapatılabilir
 
 ### Güncelleme Kontrolü
-- Açılışta GitHub'daki son sürüme bakar; yeni sürüm varsa indirme sayfasına yönlendirir
+- Açılışta GitHub'daki son sürüme bakar; yeni sürüm varsa uygulama içinde indirip Android kurulum ekranını açar (ilk seferde "bu kaynaktan yüklemeye izin ver" ayarı gerekir)
 
 ---
 
@@ -69,6 +69,7 @@ Release öncesi çalıştırılır (proje kökünden):
 ```bash
 python tools/build_mosque_data.py   # Türkiye cami listesi (OpenStreetMap)
 python tools/build_dini_gunler.py   # Diyanet dini gün takvimi
+python tools/build_ilceler.py       # Diyanet ilçe kimlikleri (yalnız ilçe listesi değişirse)
 ```
 
 Kur'an verisi (`assets/data/kuran.json`) `tools/build_quran_data.py` ile üretilir. Kur'an yazı tipleri: Scheherazade New, Amiri, Amiri Quran, Noto Naskh Arabic (hepsi SIL OFL; lisanslar `assets/fonts/`).

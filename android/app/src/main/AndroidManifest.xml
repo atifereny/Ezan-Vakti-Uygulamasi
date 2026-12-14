@@ -13,6 +13,8 @@
     <!-- Doze modu pil optimizasyonundan muafiyet için -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Uygulama içinden güncelleme: indirilen APK'yı kurma ekranına vermek için -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <application
         android:label="Ezan Vakti"
@@ -72,9 +74,25 @@
                 android:resource="@xml/prayer_widget_info_dark" />
         </receiver>
 
+        <!-- Uygulama içi güncelleme: indirilen APK'yı kurulum ekranına paylaşır -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.updatefileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/update_paths" />
+        </provider>
+
         <!-- Kendi alarm alıcımız: plugin'den bağımsız, crash-safe -->
         <receiver
             android:name="com.example.application.PrayerAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Vakit değişiminde / gece yarısında widget'ı yeniler -->
+        <receiver
+            android:name="com.example.application.WidgetTickReceiver"
             android:exported="false" />
 
         <!-- Telefon yeniden başladığında alarmları cache'den geri yükler -->

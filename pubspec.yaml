@@ -1,7 +1,7 @@
 name: application
 description: "Ezan Vakti - Namaz Vakitleri Uygulaması"
 publish_to: 'none'
-version: 1.3.0+4
+version: 1.4.0+5
 
 environment:
   sdk: ^3.10.8
@@ -33,6 +33,8 @@ dependencies:
   # Pusula sensörü için
   flutter_compass: ^0.8.1
   package_info_plus: ^10.2.2
+  # Güncelleme APK'sının özetini doğrulamak için
+  crypto: ^3.0.0
 
 dev_dependencies:
   flutter_test:
@@ -50,6 +52,7 @@ flutter:
     - assets/images/zikirmatik_dark.svg
     - assets/data/tr_mosques.json
     - assets/data/dini_gunler.json
+    - assets/data/ilceler.json
     - assets/data/dualar.json
     - assets/data/kuran.json
 

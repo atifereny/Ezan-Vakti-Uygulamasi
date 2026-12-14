@@ -13,8 +13,12 @@ class PrayerTimes {
   final String asr;     // İkindi
   final String maghrib; // Akşam
   final String isha;    // Yatsı
+  final DateTime? date;  // Takvim günü (yalnız tarih); ay geçişlerinde `day` yetmez
+  final bool estimated;  // Önceki yılın aynı gününden tahmin; internet gelince gerçeği çekilir
 
   const PrayerTimes({
+    this.date,
+    this.estimated = false,
     required this.day,
     required this.fajr,
     required this.sunrise,
@@ -50,11 +54,13 @@ class PrayerTimes {
   // Aladhan API ham yanıtından oluşturur; saat sonundaki timezone etiketini (TRT) temizler
   factory PrayerTimes.fromApiResponse(Map<String, dynamic> json) {
     final timings = json['timings'] as Map<String, dynamic>;
-    final day = int.parse(
-      (json['date']['gregorian']['day'] as String),
-    );
+    final g = json['date']['gregorian'] as Map<String, dynamic>;
+    final day = int.parse(g['day'] as String);
+    // "15-12-2026" (GG-AA-YYYY)
+    final p = (g['date'] as String).split('-').map(int.parse).toList();
 
     return PrayerTimes(
+      date: DateTime(p[2], p[1], p[0]),
       day: day,
       fajr: _clean(timings['Fajr'] as String),
       sunrise: _clean(timings['Sunrise'] as String),

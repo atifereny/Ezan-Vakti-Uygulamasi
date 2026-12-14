@@ -10,6 +10,7 @@ import '../../data/services/geocoding_service.dart';
 import '../../data/services/location_service.dart';
 import '../../data/services/prayer_times_service.dart';
 import '../../data/services/storage_service.dart';
+import '../../data/services/update_installer.dart';
 import '../../data/services/update_service.dart';
 import '../../data/services/notification_service.dart';
 import '../../data/services/widget_service.dart';
@@ -89,9 +90,96 @@ class _MainScreenState extends State<MainScreen> {
     );
 
     if (go == true) {
-      await launchUrl(Uri.parse(update.url), mode: LaunchMode.externalApplication);
+      await _startUpdate(update);
     } else {
       await _updateService.dismiss(update.version);
+    }
+  }
+
+  void _openReleasePage(UpdateInfo update) =>
+      launchUrl(Uri.parse(update.url), mode: LaunchMode.externalApplication);
+
+  /// APK'yı uygulama içinde indirip kurar; olmazsa release sayfasını tarayıcıda açar.
+  Future<void> _startUpdate(UpdateInfo update) async {
+    if (update.apkUrl == null) return _openReleasePage(update);
+
+    if (!await UpdateInstaller.canInstall()) {
+      if (!mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('İzin gerekli'),
+          content: const Text(
+            'Güncellemeyi kurabilmek için Android\'in "Bu kaynaktan yüklemeye izin ver" '
+            'ayarını açman gerekiyor. Ayarlar ekranı açılacak: anahtarı aç, sonra geri dön.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ayarlara git')),
+          ],
+        ),
+      );
+      if (open != true) return;
+
+      // Ayarlardan dönülünce devam et
+      final back = Completer<void>();
+      final listener = AppLifecycleListener(onResume: () {
+        if (!back.isCompleted) back.complete();
+      });
+      await UpdateInstaller.openInstallSettings();
+      await back.future;
+      listener.dispose();
+      if (!await UpdateInstaller.canInstall()) return;
+    }
+    if (!mounted) return;
+
+    final progress = ValueNotifier<double>(0);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('Güncelleme indiriliyor'),
+          content: ValueListenableBuilder<double>(
+            valueListenable: progress,
+            builder: (_, v, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LinearProgressIndicator(value: v == 0 ? null : v),
+                const SizedBox(height: 12),
+                Text('%${(v * 100).round()}'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    String? error;
+    try {
+      await UpdateInstaller.downloadAndInstall(update, onProgress: (v) => progress.value = v);
+    } on UpdateInstallException catch (e) {
+      error = e.message;
+    } catch (_) {
+      error = 'Kurulum başlatılamadı.';
+    }
+    if (mounted) Navigator.of(context, rootNavigator: true).pop(); // indirme penceresi
+    progress.dispose();
+
+    if (error != null && mounted) {
+      final browser = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Güncellenemedi'),
+          content: Text(error!),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Kapat')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Tarayıcıda aç')),
+          ],
+        ),
+      );
+      if (browser == true) _openReleasePage(update);
     }
   }
 
@@ -123,11 +211,11 @@ class _MainScreenState extends State<MainScreen> {
 
     // 2. Kayıtlı konum varsa önce onun vakitlerini yükle (cache hit = hızlı)
     if (saved != null) {
-      await _loadPrayerTimes(saved.latitude, saved.longitude);
-
+      // Diyanet ilçesi il/ilçe adından bulunur; ad yoksa vakitlerden önce al.
       if (cityInfo == null) {
         await _fetchAndSaveCityInfo(saved.latitude, saved.longitude);
       }
+      await _loadPrayerTimes(saved.latitude, saved.longitude);
     }
 
     // 3. Bildirim izni iste (Android 13+, ilk açılışta sistem dialogu gösterir)
