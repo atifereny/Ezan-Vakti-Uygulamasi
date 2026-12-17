@@ -95,6 +95,11 @@ class MainActivity : FlutterActivity() {
                             )
                             result.success(null)
                         }
+                        "scheduleTick" -> {
+                            // Widget + kalıcı bildirim yenileme alarmını kur
+                            WidgetRenderer.scheduleNext(this)
+                            result.success(null)
+                        }
                         "cancelAlarm" -> {
                             cancelAlarm(call.arguments as Int)
                             result.success(null)

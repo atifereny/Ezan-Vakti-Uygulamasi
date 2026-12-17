@@ -1,7 +1,7 @@
 name: application
 description: "Ezan Vakti - Namaz Vakitleri Uygulaması"
 publish_to: 'none'
-version: 1.4.0+5
+version: 1.4.1+6
 
 environment:
   sdk: ^3.10.8

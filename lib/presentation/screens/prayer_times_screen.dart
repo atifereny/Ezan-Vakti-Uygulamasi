@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:hijri/hijri_calendar.dart';
+import '../../data/services/dini_gun_service.dart';
+import '../../domain/hicri.dart';
 
 import '../../domain/models/notification_prefs.dart';
 import '../../domain/models/prayer_times.dart';
@@ -155,16 +156,10 @@ class PrayerTimesScreen extends StatelessWidget {
 
 // ── Hero içi konum + tarih satırı ────────────────────────────────────────────
 
-class _HeroInfoRow extends StatelessWidget {
+class _HeroInfoRow extends StatefulWidget {
   final String city;
   final String district;
   final String? selaTime;
-
-  static const _hijriMonths = [
-    'Muharrem', 'Safer', 'Rebiülevvel', 'Rebiülahir',
-    'Cemaziyelevvel', 'Cemaziyelahir', 'Recep', 'Şaban',
-    'Ramazan', 'Şevval', 'Zilkade', 'Zilhicce',
-  ];
 
   static const _days = [
     'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe',
@@ -174,14 +169,31 @@ class _HeroInfoRow extends StatelessWidget {
   const _HeroInfoRow({required this.city, required this.district, this.selaTime});
 
   @override
+  State<_HeroInfoRow> createState() => _HeroInfoRowState();
+}
+
+class _HeroInfoRowState extends State<_HeroInfoRow> {
+  HicriTakvim? _hicri;
+
+  @override
+  void initState() {
+    super.initState();
+    DiniGunService.load().then((d) {
+      if (mounted) setState(() => _hicri = HicriTakvim.fromDiniGunler(d));
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final city = widget.city;
+    final district = widget.district;
+    final selaTime = widget.selaTime;
     final cs = Theme.of(context).colorScheme;
     final muted = cs.onSurface.withValues(alpha: 0.6);
 
     final now = DateTime.now();
-    final dayName = _days[now.weekday - 1];
-    final h = HijriCalendar.fromDate(now);
-    final hijriStr = '${h.hDay} ${_hijriMonths[h.hMonth - 1]} ${h.hYear}';
+    final dayName = _HeroInfoRow._days[now.weekday - 1];
+    final hijriStr = _hicri?.of(now).toString() ?? '';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

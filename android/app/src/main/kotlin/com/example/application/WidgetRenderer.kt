@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.os.Build
+import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import java.util.Calendar
 
@@ -22,6 +24,10 @@ object WidgetRenderer {
     private const val LARGE_WIDTH = 250
     private const val HOME_WIDGET_PREFS = "HomeWidgetPreferences"
     private const val TICK_REQUEST = 7001
+    private val DATIVES = mapOf(
+        "İmsak" to "İmsak'a", "Güneş" to "Güneş'e", "Öğle" to "Öğle'ye",
+        "İkindi" to "İkindi'ye", "Akşam" to "Akşam'a", "Yatsı" to "Yatsı'ya",
+    )
 
     fun updateAll(context: Context) {
         val mgr = AppWidgetManager.getInstance(context)
@@ -31,6 +37,11 @@ object WidgetRenderer {
                     .getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                 render(context, mgr, id, dark, minWidth)
             }
+        }
+        try {
+            PersistentNotification.refresh(context)
+        } catch (_: Exception) {
+            // Kalıcı bildirim yenilemesi widget'ı etkilemesin
         }
         scheduleNext(context)
     }
@@ -72,16 +83,37 @@ object WidgetRenderer {
         }
 
         var nextText = ""
+        var targetMs = 0L
+        var targetName = ""
         if (valid) {
             val ni = (0..5).firstOrNull { PrayerData.minutes(today[it]) > nowMin }
-            nextText = if (ni != null) {
-                "Sonraki: ${PrayerData.NAMES[ni]}  ${today[ni]}"
+            if (ni != null) {
+                nextText = "Sonraki: ${PrayerData.NAMES[ni]}  ${today[ni]}"
+                targetMs = PrayerData.epoch(now, today[ni])
+                targetName = PrayerData.NAMES[ni]
             } else {
-                val tomorrow = cache?.get(PrayerData.key(PrayerData.addDays(now, 1)))
-                if (tomorrow != null) "Sonraki: İmsak  ${tomorrow[0]}" else ""
+                val tomorrowCal = PrayerData.addDays(now, 1)
+                val tomorrow = cache?.get(PrayerData.key(tomorrowCal))
+                if (tomorrow != null) {
+                    nextText = "Sonraki: İmsak  ${tomorrow[0]}"
+                    targetMs = PrayerData.epoch(tomorrowCal, tomorrow[0])
+                    targetName = "İmsak"
+                }
             }
         }
         views.setTextViewText(R.id.widget_next, nextText)
+
+        // Üst şerit: "İkindi'ye 1:23:45" geri sayımı (Android kronometresi, uygulama/alarm gerekmez)
+        val remaining = targetMs - System.currentTimeMillis()
+        if (targetMs > 0 && remaining > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            views.setTextViewText(R.id.widget_countdown_label, DATIVES[targetName] ?: targetName)
+            views.setChronometerCountDown(R.id.widget_countdown, true)
+            views.setChronometer(R.id.widget_countdown, SystemClock.elapsedRealtime() + remaining, null, true)
+            views.setViewVisibility(R.id.widget_countdown, View.VISIBLE)
+        } else {
+            views.setTextViewText(R.id.widget_countdown_label, "Ezan Vakti")
+            views.setViewVisibility(R.id.widget_countdown, View.GONE)
+        }
 
         // Yenile butonu: önbellekten yeniden çizer (provider'ın onUpdate'ini tetikler)
         val cls = if (dark) PrayerWidgetDark::class.java else PrayerWidget::class.java
@@ -102,16 +134,12 @@ object WidgetRenderer {
 
     /** Bir sonraki vakitte (yoksa gece yarısından hemen sonra) widget'ı yeniden çizdirecek alarmı kurar. */
     fun scheduleNext(context: Context) {
-        val mgr = AppWidgetManager.getInstance(context)
-        val any = listOf(PrayerWidget::class.java, PrayerWidgetDark::class.java)
-            .any { mgr.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
+        // Widget olmasa da kurulur: kalıcı bildirimi de bu alarm yeniler
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = PendingIntent.getBroadcast(
             context, TICK_REQUEST, Intent(context, WidgetTickReceiver::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        if (!any) { am.cancel(pi); return }
-
         val now = Calendar.getInstance()
         val today = PrayerData.load(context)?.get(PrayerData.key(now))
         val nowMs = System.currentTimeMillis()
@@ -120,8 +148,8 @@ object WidgetRenderer {
             set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 5)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-        // Vakitten 2 sn sonra: saat dakikası dolmuş olur
-        val at = minOf(nextVakit?.plus(2000) ?: midnight, midnight)
+        // Vakit anından hemen sonra: dakika dolmuş olur, sayaç sıfırdan sonra eksiye düşmeden yenilenir
+        val at = minOf(nextVakit?.plus(300) ?: midnight, midnight)
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)

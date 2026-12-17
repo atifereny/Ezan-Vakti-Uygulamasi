@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import 'dini_gunler_screen.dart';
+import 'hicri_takvim_screen.dart';
 import 'dualar_screen.dart';
 import 'kaza_screen.dart';
 import 'kible_screen.dart';
@@ -91,6 +92,15 @@ class FeaturesScreen extends StatelessWidget {
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const DiniGunlerScreen()),
+              ),
+            ),
+            _FeatureCard(
+              icon: Icons.calendar_month_outlined,
+              title: 'Hicri Takvim',
+              subtitle: 'Hicri ve miladi tarih',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HicriTakvimScreen()),
               ),
             ),
             ..._comingSoon.map(

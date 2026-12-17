@@ -96,6 +96,8 @@ class NotificationService {
     }
 
     showPersistentNotification(times, tomorrowFajr: tomorrowFajr, countdownTo: nextDt);
+    // Uygulama kapalıyken de yenilensin: yerel alarm (vakitte başlık/sayaç yeniler)
+    _alarmChannel.invokeMethod('scheduleTick').catchError((_) {});
     if (nextDt != null) {
       _liveTimer = Timer(
         nextDt.difference(now) + const Duration(seconds: 1),
