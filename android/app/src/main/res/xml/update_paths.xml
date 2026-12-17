@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Dart Directory.systemTemp = uygulama cache klasörü; güncelleme APK'sı buraya iner -->
-    <cache-path name="updates" path="." />
+    <!-- Güncelleme APK'sı cache/updates altına iner (MainActivity "downloadDir") -->
+    <cache-path name="updates" path="updates/" />
 </paths>

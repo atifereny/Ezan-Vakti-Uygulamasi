@@ -26,8 +26,11 @@ class UpdateInstaller {
     final url = info.apkUrl;
     if (url == null) throw UpdateInstallException('Sürümde APK dosyası yok.');
 
-    // Directory.systemTemp = uygulama cache klasörü (FileProvider yolu ile eşleşir).
-    final file = File('${Directory.systemTemp.path}/ezan-vakti-${info.version}.apk');
+    // Klasörü yerel taraf verir (cache/updates); FileProvider yolu ile aynıdır. Directory.systemTemp
+    // Android'de her zaman bu klasör olmayabilir ve FileProvider dosyayı bulamazdı.
+    final dir = await _channel.invokeMethod<String>('downloadDir');
+    if (dir == null) throw UpdateInstallException('İndirme klasörü hazırlanamadı.');
+    final file = File('$dir/ezan-vakti-${info.version}.apk');
     final client = http.Client();
     try {
       final res = await client.send(http.Request('GET', Uri.parse(url)))
@@ -66,7 +69,11 @@ class UpdateInstaller {
     }
 
     onProgress(1);
-    await _channel.invokeMethod('install', file.path);
+    try {
+      await _channel.invokeMethod('install', file.path);
+    } on PlatformException catch (e) {
+      throw UpdateInstallException('Kurulum başlatılamadı: ${e.message}');
+    }
   }
 
   static Future<void> _delete(File f) async {

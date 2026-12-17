@@ -55,6 +55,12 @@ class MainActivity : FlutterActivity() {
                             Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
                                 packageManager.canRequestPackageInstalls()
                         )
+                        "downloadDir" -> {
+                            // Uygulama cache klasörü altında "updates"; FileProvider yolu (update_paths.xml) ile eşleşir
+                            val dir = File(cacheDir, "updates").apply { mkdirs() }
+                            dir.listFiles()?.forEach { it.delete() } // eski indirmeleri temizle
+                            result.success(dir.absolutePath)
+                        }
                         "openInstallSettings" -> {
                             startActivity(Intent(
                                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -74,7 +80,7 @@ class MainActivity : FlutterActivity() {
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
-                    result.error("UPDATER_ERROR", e.message, null)
+                    result.error("UPDATER_ERROR", "${e.javaClass.simpleName}: ${e.message}", null)
                 }
             }
 

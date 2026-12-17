@@ -161,8 +161,8 @@ class _MainScreenState extends State<MainScreen> {
       await UpdateInstaller.downloadAndInstall(update, onProgress: (v) => progress.value = v);
     } on UpdateInstallException catch (e) {
       error = e.message;
-    } catch (_) {
-      error = 'Kurulum başlatılamadı.';
+    } catch (e) {
+      error = 'Kurulum başlatılamadı: $e';
     }
     if (mounted) Navigator.of(context, rootNavigator: true).pop(); // indirme penceresi
     progress.dispose();
