@@ -52,6 +52,20 @@ class DiyanetService {
   static bool inTurkey(double lat, double lng) =>
       lat >= 35.8 && lat <= 42.2 && lng >= 25.6 && lng <= 44.9;
 
+  /// Elle konum seçimi için il → ilçe adları ("KADIKÖY" → "Kadıköy").
+  static Future<Map<String, List<String>>> places() async {
+    final raw = jsonDecode(await rootBundle.loadString('assets/data/ilceler.json'))
+        as Map<String, dynamic>;
+    String title(String s) => s.split(' ').map((w) {
+          if (w.isEmpty) return w;
+          return w[0] + w.substring(1).replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase();
+        }).join(' ');
+    return {
+      for (final e in raw.entries)
+        title(e.key): [for (final i in e.value as List<dynamic>) title((i as List<dynamic>)[0] as String)],
+    };
+  }
+
   /// Geocoder'dan gelen il/ilçe adından Diyanet ilçe kimliğini bulur.
   /// İlçe bulunamazsa ilin merkez ilçesi (adı il adıyla aynı) kullanılır; il yoksa null.
   static Future<int?> resolveIlceId(String city, String district) async {

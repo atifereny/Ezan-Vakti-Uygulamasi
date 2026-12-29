@@ -23,7 +23,7 @@ flutter build apk --release
 ```
 Çıktı: `build/app/outputs/flutter-apk/app-release.apk`
 
-> **İmzalama (önemli):** release APK'ları `E:/Projects/islamic_app/release-key/ezan-release.keystore`
+> **İmzalama (önemli):** release APK'ları `E:/Projects/apps/islamic_app/release-key/ezan-release.keystore`
 > ile imzalanır; şifreler `android/key.properties`'te (ikisi de git'e girmez).
 > Bu anahtar, v1.0.0–v1.3.0'ı imzalayan anahtarın aynısıdır (SHA-256 `FFDE6770…91FB`); bu yüzden
 > kurulu uygulamanın üstüne veri kaybı olmadan güncellenir.

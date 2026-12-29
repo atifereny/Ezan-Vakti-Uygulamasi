@@ -12,6 +12,11 @@ class EzanVaktiApp extends StatelessWidget {
     colorScheme: const ColorScheme.light(
       primary:                 kPrimary,
       onPrimary:               Colors.white,
+      // Verilmezse Material turkuaz kullanıyor (seçili çip, menü vb.)
+      secondary:               kPrimary,
+      onSecondary:             Colors.white,
+      secondaryContainer:      Color(0xFFEEE0C4),
+      onSecondaryContainer:    kOnSurface,
       surface:                 kSurface,
       onSurface:               kOnSurface,
       surfaceContainerHighest: Color(0xFFEEE0C4),
@@ -92,6 +97,11 @@ class EzanVaktiApp extends StatelessWidget {
     colorScheme: const ColorScheme.dark(
       primary:                 Color(0xFFC49A5C),
       onPrimary:               Color(0xFF1A0F05),
+      // Verilmezse Material turkuaz kullanıyor (seçili çip, menü vb.)
+      secondary:               Color(0xFFC49A5C),
+      onSecondary:             Color(0xFF1A0F05),
+      secondaryContainer:      Color(0xFF3D2810),
+      onSecondaryContainer:    Color(0xFFF5EDD6),
       surface:                 Color(0xFF2C1A08),
       onSurface:               Color(0xFFF5EDD6),
       surfaceContainerHighest: Color(0xFF3D2810),

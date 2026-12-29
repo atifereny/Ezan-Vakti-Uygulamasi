@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 
 import '../../domain/kerahat.dart';
 import '../../domain/models/prayer_times.dart';
+import '../../domain/places.dart';
 
 class CountdownCard extends StatefulWidget {
   final PrayerTimes prayerTimes;
   final String? tomorrowFajr;
   final bool heroMode;
+  final int? selaMinutes; // Cuma modu kapalıysa null
 
   const CountdownCard({
     super.key,
     required this.prayerTimes,
     this.tomorrowFajr,
     this.heroMode = false,
+    this.selaMinutes,
   });
 
   @override
@@ -266,6 +269,11 @@ class _CountdownCardState extends State<CountdownCard> {
     );
   }
 
+  // Saniyelik sayaç yeniden çizdiği için sela satırı vaktinde görünüp kaybolur.
+  String? get _sela => widget.selaMinutes == null
+      ? null
+      : cumaSelaTime(DateTime.now(), widget.prayerTimes, widget.selaMinutes!);
+
   Widget _buildHero(ColorScheme cs, String h, String m, String s) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -294,11 +302,14 @@ class _CountdownCardState extends State<CountdownCard> {
               ),
             ),
           ),
-        ] else
+        ],
+        if (_sela != null) ...[
+          const SizedBox(height: 8),
           Text(
-            'Tüm vakitler geçti.',
-            style: TextStyle(color: cs.onSurface, fontSize: 16),
+            'Cuma selası $_sela',
+            style: TextStyle(color: cs.primary, fontSize: 12, fontWeight: FontWeight.w600),
           ),
+        ],
         if (_isKerahat) ...[
           const SizedBox(height: 12),
           Container(

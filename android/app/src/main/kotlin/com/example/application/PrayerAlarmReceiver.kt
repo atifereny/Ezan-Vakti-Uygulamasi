@@ -52,8 +52,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
             nm.notify(id, notification)
 
-            // Vakit girdi: kalıcı bildirimin başlığını ve geri sayımını da yenile
-            if (!isKerahat) PersistentNotification.refresh(context)
+            // Vakit girdi: widget ve kalıcı bildirim geri sayımı yenilensin (eksiye düşmesin).
+            // Bu alarmlar setAlarmClock ile kurulduğu için en güvenilir tetikleyici.
+            WidgetRenderer.updateAll(context)
         } catch (_: Exception) {
             // Hiçbir hata uygulamayı çökertmesin
         }

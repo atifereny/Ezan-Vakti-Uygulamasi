@@ -4,12 +4,14 @@ class LocationUpdateDialog extends StatelessWidget {
   final double distanceKm;
   final VoidCallback onUpdate;
   final VoidCallback onKeep;
+  final String? replaces; // 3 yer doluysa yerine yazılacak olan
 
   const LocationUpdateDialog({
     super.key,
     required this.distanceKm,
     required this.onUpdate,
     required this.onKeep,
+    this.replaces,
   });
 
   @override
@@ -30,7 +32,7 @@ class LocationUpdateDialog extends StatelessWidget {
       content: Text(
         'Yeni bir konum algılandı '
         '(yaklaşık ${distanceKm.toStringAsFixed(0)} km uzaklıkta).\n\n'
-        'Uygulama konumunuz otomatik olarak güncellensin mi?',
+        '${replaces == null ? 'Bu yer kayıtlı konumlarınıza eklensin mi?' : 'Kayıtlı konumlar dolu. "$replaces" yerine bu konum kaydedilsin mi?'}',
       ),
       actions: [
         TextButton(
@@ -43,7 +45,7 @@ class LocationUpdateDialog extends StatelessWidget {
             backgroundColor: const Color(0xFF1B5E20),
             foregroundColor: Colors.white,
           ),
-          child: const Text('Evet, Güncelle'),
+          child: Text(replaces == null ? 'Evet, Ekle' : 'Evet, Değiştir'),
         ),
       ],
     );

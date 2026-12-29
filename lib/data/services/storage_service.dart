@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/constants/app_constants.dart';
 import '../../domain/models/notification_prefs.dart';
 import '../../domain/models/saved_location.dart';
+import '../../domain/places.dart';
 
 class StorageService {
   static const _cityKey = 'saved_city';
@@ -41,6 +44,45 @@ class StorageService {
     await prefs.remove(AppConstants.savedLatKey);
     await prefs.remove(AppConstants.savedLngKey);
     await prefs.remove(AppConstants.savedAtKey);
+  }
+
+  // ── Kayıtlı yerler ───────────────────────────────────────────────────────────
+
+  Future<List<Place>> loadPlaces() async {
+    final prefs = await SharedPreferences.getInstance();
+    return [
+      for (final j in jsonDecode(prefs.getString('places') ?? '[]') as List<dynamic>)
+        Place.fromJson(j as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> savePlaces(List<Place> places, String activeId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('places', jsonEncode([for (final p in places) p.toJson()]));
+    await prefs.setString('active_place', activeId);
+    // Silinen/düzenlenen yerlerin vakit önbelleği kalmasın.
+    final keep = {'prayer_cache_v2', for (final p in places) 'prayer_cache_${p.id}'};
+    for (final k in prefs.getKeys().where((k) => k.startsWith('prayer_cache_') && !keep.contains(k)).toList()) {
+      if (RegExp(r'^prayer_cache_\d+$').hasMatch(k)) await prefs.remove(k);
+    }
+  }
+
+  Future<String?> loadActivePlaceId() async =>
+      (await SharedPreferences.getInstance()).getString('active_place');
+
+  /// Son işlenen GPS noktası ve orada eşleşen kayıtlı yer.
+  Future<({double lat, double lng, String placeId})?> loadGpsMark() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lat = prefs.getDouble('gps_lat'), lng = prefs.getDouble('gps_lng');
+    if (lat == null || lng == null) return null;
+    return (lat: lat, lng: lng, placeId: prefs.getString('gps_place') ?? '');
+  }
+
+  Future<void> saveGpsMark(double lat, double lng, String placeId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('gps_lat', lat);
+    await prefs.setDouble('gps_lng', lng);
+    await prefs.setString('gps_place', placeId);
   }
 
   // ── Şehir / İlçe ─────────────────────────────────────────────────────────────

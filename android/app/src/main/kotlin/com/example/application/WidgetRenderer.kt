@@ -152,7 +152,10 @@ object WidgetRenderer {
         val at = minOf(nextVakit?.plus(300) ?: midnight, midnight)
 
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            // Vakit anı setAlarmClock ile: Doze ve pil kısıtlamaları geciktiremez, sayaç eksiye düşmez.
+            // Gece yarısı tazelemesi saat simgesinde "alarm" görünmesin diye normal tam alarm.
+            if (nextVakit != null) am.setAlarmClock(AlarmManager.AlarmClockInfo(at, null), pi)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             else am.setExact(AlarmManager.RTC_WAKEUP, at, pi)
         } catch (_: SecurityException) {
             // Tam alarm izni yoksa yaklaşık zamanlı alarm da yeterli

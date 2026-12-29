@@ -4,8 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../domain/models/notification_prefs.dart';
 import '../../domain/models/prayer_times.dart';
+import '../../domain/places.dart';
+
+typedef OtherPlace = ({Place place, PrayerTimes? times});
 
 class PrayerTimesCard extends StatefulWidget {
+  final String activeLabel;
+  final List<OtherPlace> others;
   final PrayerTimes prayerTimes;
   final NotificationPrefs notifPrefs;
   final void Function(String prayer, bool enabled) onNotifToggle;
@@ -15,6 +20,8 @@ class PrayerTimesCard extends StatefulWidget {
     required this.prayerTimes,
     required this.notifPrefs,
     required this.onNotifToggle,
+    this.activeLabel = '',
+    this.others = const [],
   });
 
   @override
@@ -23,6 +30,7 @@ class PrayerTimesCard extends StatefulWidget {
 
 class _PrayerTimesCardState extends State<PrayerTimesCard> {
   Timer? _timer;
+  String? _viewId; // null: aktif yer
 
   @override
   void initState() {
@@ -41,61 +49,86 @@ class _PrayerTimesCardState extends State<PrayerTimesCard> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final nextPrayer = widget.prayerTimes.nextPrayer;
+    final other = widget.others.where((o) => o.place.id == _viewId).firstOrNull;
+    final times = other == null ? widget.prayerTimes : other.times;
+    final nextPrayer = times?.nextPrayer;
+
+    Widget tab(String label, String? id) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: ChoiceChip(
+              label: SizedBox(
+                width: double.infinity,
+                child: Text(label, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis),
+              ),
+              showCheckmark: false,
+              selectedColor: cs.primary,
+              labelStyle: TextStyle(
+                color: other?.place.id == id ? cs.onPrimary : cs.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+              selected: other?.place.id == id,
+              onSelected: (_) => setState(() => _viewId = id),
+            ),
+          ),
+        );
 
     return Card(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Başlık
-            Row(
-              children: [
-                Icon(Icons.mosque, color: cs.primary, size: 24),
-                const SizedBox(width: 8),
-                const Text(
-                  'Bugünün Namaz Vakitleri',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                ),
-              ],
-            ),
-            const Divider(height: 20),
-
-            // Vakit satırları
-            ...widget.prayerTimes.entries.map(
-              (entry) => _PrayerRow(
-                entry:    entry,
-                isNext:   entry.name == nextPrayer?.name,
-                notifOn:  widget.notifPrefs.isEnabled(entry.name),
-                onToggle: () => widget.onNotifToggle(
-                  entry.name,
-                  !widget.notifPrefs.isEnabled(entry.name),
-                ),
+            // Başlık: tek yer varsa yazı, birden fazlaysa yer sekmeleri
+            if (widget.others.isEmpty)
+              Row(
+                children: [
+                  Icon(Icons.mosque, color: cs.primary, size: 24),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Bugünün Namaz Vakitleri',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  tab(widget.activeLabel, null),
+                  for (final o in widget.others) tab(o.place.label, o.place.id),
+                ],
               ),
-            ),
+            const Divider(height: 12),
 
-            if (widget.prayerTimes.estimated)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Tahmini vakitler (bağlantı yok); internet gelince güncellenecek.',
-                  style: TextStyle(fontSize: 12, color: cs.error),
-                ),
-              ),
-
-            // Yatsı sonrası mesajı
-            if (nextPrayer == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Tüm vakitler geçti. Yarın İmsak: yeni gün başlıyor.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: cs.onSurface.withValues(alpha: 0.55),
-                    fontStyle: FontStyle.italic,
+            // Vakit satırları: kalan yüksekliği paylaşır, kaydırma yok
+            if (times == null)
+              const Expanded(child: Center(child: Text('Vakitler yüklenemedi.')))
+            else
+              for (final entry in times.entries)
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: MediaQuery.sizeOf(context).width - 56,
+                      child: _PrayerRow(
+                        entry:    entry,
+                        isNext:   entry.name == nextPrayer?.name,
+                        notifOn:  widget.notifPrefs.isEnabled(entry.name),
+                        // Bildirimler yalnız aktif yer için kurulur
+                        onToggle: other != null
+                            ? null
+                            : () => widget.onNotifToggle(
+                                  entry.name,
+                                  !widget.notifPrefs.isEnabled(entry.name),
+                                ),
+                      ),
+                    ),
                   ),
                 ),
+
+            if (times?.estimated ?? false)
+              Text(
+                'Tahmini vakitler (bağlantı yok); internet gelince güncellenecek.',
+                style: TextStyle(fontSize: 11, color: cs.error),
               ),
           ],
         ),
@@ -108,7 +141,7 @@ class _PrayerRow extends StatelessWidget {
   final PrayerEntry entry;
   final bool isNext;
   final bool notifOn;
-  final VoidCallback onToggle;
+  final VoidCallback? onToggle;
 
   const _PrayerRow({
     required this.entry,
@@ -123,8 +156,8 @@ class _PrayerRow extends StatelessWidget {
     final muted = cs.onSurface.withValues(alpha: 0.5);
 
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 2),
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
+      margin: const EdgeInsets.symmetric(vertical: 1),
+      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 8),
       decoration: isNext
           ? BoxDecoration(
               color: cs.primary.withValues(alpha: 0.1),
@@ -181,7 +214,7 @@ class _PrayerRow extends StatelessWidget {
           const SizedBox(width: 4),
 
           // Bildirim toggle ikonu
-          GestureDetector(
+          if (onToggle != null) GestureDetector(
             onTap: onToggle,
             child: Padding(
               padding: const EdgeInsets.all(4),

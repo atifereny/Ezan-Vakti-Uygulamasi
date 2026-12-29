@@ -15,7 +15,9 @@ class NearbyMosquesScreen extends StatefulWidget {
 }
 
 class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
+  static const _snaps = [0.12, 0.28, 0.72]; // alt panelin durakları
   final _mapCtrl = MapController();
+  final _sheet = DraggableScrollableController();
   final _locationService = LocationService();
   final _mosqueService = MosqueService();
 
@@ -117,7 +119,10 @@ class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
         leading: const BackButton(),
         title: const Text('Yakınımdaki Camiler'),
       ),
-      body: Stack(
+      // Alttaki sistem tuşlarının altına taşmasın
+      body: SafeArea(
+        top: false,
+        child: Stack(
         children: [
           // ── Harita ────────────────────────────────────────────────────────
           if (_userLat != null)
@@ -251,9 +256,10 @@ class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
           // ── Alt liste ─────────────────────────────────────────────────────
           if (!_loading && _error == null)
             DraggableScrollableSheet(
-              initialChildSize: 0.28,
-              minChildSize: 0.12,
-              maxChildSize: 0.72,
+              controller: _sheet,
+              initialChildSize: _snaps[1],
+              minChildSize: _snaps.first,
+              maxChildSize: _snaps.last,
               builder: (_, ctrl) => Container(
                 decoration: BoxDecoration(
                   color: cs.surface,
@@ -269,6 +275,12 @@ class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
                 ),
                 child: Column(
                   children: [
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onVerticalDragUpdate: _dragSheet,
+                      onVerticalDragEnd: _releaseSheet,
+                      child: Column(
+                        children: [
                     const SizedBox(height: 10),
                     // Handle
                     Container(
@@ -300,6 +312,9 @@ class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
                     ),
                     const SizedBox(height: 10),
                     Divider(height: 1, color: cs.outline.withValues(alpha: 0.5)),
+                        ],
+                      ),
+                    ),
                     // Liste
                     Expanded(
                       child: _mosques.isEmpty
@@ -379,8 +394,22 @@ class _NearbyMosquesScreenState extends State<NearbyMosquesScreen> {
               ),
             ),
         ],
-      ),
+      )),
     );
+  }
+
+  // Çentik/başlık paneli doğrudan sürükler; liste nerede kalmış olursa olsun.
+  void _dragSheet(DragUpdateDetails d) =>
+      _sheet.jumpTo(_sheet.pixelsToSize(_sheet.pixels - d.delta.dy).clamp(_snaps.first, _snaps.last));
+
+  void _releaseSheet(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0, size = _sheet.size;
+    final target = v < -300
+        ? _snaps.firstWhere((s) => s > size, orElse: () => _snaps.last)
+        : v > 300
+            ? _snaps.lastWhere((s) => s < size, orElse: () => _snaps.first)
+            : _snaps.reduce((a, b) => (a - size).abs() < (b - size).abs() ? a : b);
+    _sheet.animateTo(target, duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
   }
 
   String _headerText() {

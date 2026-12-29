@@ -16,6 +16,8 @@ import '../../data/services/notification_service.dart';
 import '../../data/services/widget_service.dart';
 import '../../domain/models/prayer_times.dart';
 import '../../domain/models/saved_location.dart';
+import '../../domain/places.dart';
+import '../widgets/place_picker.dart';
 import '../widgets/location_update_dialog.dart';
 import '../../domain/models/notification_prefs.dart';
 import 'features_screen.dart';
@@ -34,7 +36,6 @@ class _MainScreenState extends State<MainScreen> {
 
   final _locationService = LocationService();
   final _storageService = StorageService();
-  final _prayerTimesService = PrayerTimesService();
   final _geocodingService = GeocodingService();
   final _widgetService = WidgetService();
   final _updateService = UpdateService();
@@ -52,12 +53,22 @@ class _MainScreenState extends State<MainScreen> {
   Timer? _midnightTimer;
   NotificationPrefs _notifPrefs = NotificationPrefs.defaults();
   List<PrayerTimes> _upcomingDays = [];
+  List<Place> _places = [];
+  String _activeId = '';
+  final Map<String, PrayerTimes?> _otherTimes = {};
+  bool _checkingGps = false;
+  bool _ready = false; // ilk açılış bitti mi (izin pencereleri resume tetikler)
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _initialize();
     _checkForUpdate();
+    // Uygulama arka plandan açılınca da bulunulan yer kontrol edilir.
+    _lifecycle = AppLifecycleListener(onResume: () {
+      if (_ready) _checkGps();
+    });
   }
 
   // ── Güncelleme kontrolü (GitHub release) ──────────────────────────────────────
@@ -186,37 +197,49 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void dispose() {
     _midnightTimer?.cancel();
+    _lifecycle.dispose();
     NotificationService.stopLiveNotification();
     super.dispose();
   }
 
   // ── Başlatma: önce cache, sonra arka planda GPS ───────────────────────────────
 
+  Place? get _active =>
+      _places.where((p) => p.id == _activeId).firstOrNull ?? _places.firstOrNull;
+
   Future<void> _initialize() async {
     // 1. Yerel hafızadan kaydedilmiş veriyi anında yükle
-    final saved      = await _storageService.loadLocation();
-    final cityInfo   = await _storageService.loadCityInfo();
-    final notifPrefs = await _storageService.loadNotifPrefs();
+    var places         = await _storageService.loadPlaces();
+    var activeId       = await _storageService.loadActivePlaceId();
+    final notifPrefs   = await _storageService.loadNotifPrefs();
+
+    // Eski sürümün tek kayıtlı konumu ilk yer olur.
+    final saved = await _storageService.loadLocation();
+    if (places.isEmpty && saved != null) {
+      var info = await _storageService.loadCityInfo();
+      info ??= await _geocodingService.getAddressFromCoordinates(saved.latitude, saved.longitude);
+      final first = Place(
+        id: '${DateTime.now().millisecondsSinceEpoch}',
+        city: info?.city ?? '', district: info?.district ?? '',
+        lat: saved.latitude, lng: saved.longitude,
+      );
+      places = [first];
+      activeId = first.id;
+      await _storageService.savePlaces(places, first.id);
+      await _storageService.saveGpsMark(saved.latitude, saved.longitude, first.id);
+    }
 
     if (mounted) {
       setState(() {
-        if (saved != null) _savedLocation = saved;
-        if (cityInfo != null) {
-          _city     = cityInfo.city;
-          _district = cityInfo.district;
-        }
+        _places = places;
+        _activeId = activeId ?? places.firstOrNull?.id ?? '';
         _notifPrefs = notifPrefs;
       });
     }
 
-    // 2. Kayıtlı konum varsa önce onun vakitlerini yükle (cache hit = hızlı)
-    if (saved != null) {
-      // Diyanet ilçesi il/ilçe adından bulunur; ad yoksa vakitlerden önce al.
-      if (cityInfo == null) {
-        await _fetchAndSaveCityInfo(saved.latitude, saved.longitude);
-      }
-      await _loadPrayerTimes(saved.latitude, saved.longitude);
-    }
+    // 2. Kayıtlı yer varsa önce onun vakitlerini yükle (cache hit = hızlı)
+    final active = _active;
+    if (active != null) await _activate(active);
 
     // 3. Bildirim izni iste (Android 13+, ilk açılışta sistem dialogu gösterir)
     await NotificationService.requestPermission();
@@ -228,7 +251,31 @@ class _MainScreenState extends State<MainScreen> {
     }
 
     // 5. GPS'i arka planda kontrol et (ağır iş, kullanıcıyı bekletmez)
-    await _checkGpsInBackground(savedLocation: saved);
+    await _checkGps();
+    _ready = true;
+  }
+
+  /// Seçilen yeri aktif yapar: sayaç, bildirim, widget ve kıble onu kullanır.
+  Future<void> _activate(Place p) async {
+    setState(() {
+      _activeId = p.id;
+      _city = p.city;
+      _district = p.district;
+      _tomorrowFajr = null;
+      _savedLocation = SavedLocation(latitude: p.lat, longitude: p.lng, savedAt: DateTime.now());
+    });
+    await _storageService.savePlaces(_places, p.id);
+    await _storageService.saveLocation(p.lat, p.lng);
+    await _storageService.saveCityInfo(p.city, p.district);
+    await _loadPrayerTimes(p);
+  }
+
+  /// Aktif olmayan kayıtlı yerlerin bugünkü vakitleri (ana ekran sekmeleri).
+  Future<void> _loadOthers() async {
+    for (final p in _places.where((p) => p.id != _activeId).toList()) {
+      final t = await PrayerTimesService(place: p).getTodayPrayerTimes(p.lat, p.lng);
+      if (mounted) setState(() => _otherTimes[p.id] = t);
+    }
   }
 
   Future<void> _onNotifPrefsChanged(NotificationPrefs prefs) async {
@@ -243,80 +290,93 @@ class _MainScreenState extends State<MainScreen> {
   Future<void> _togglePrayerNotif(String prayer, bool enabled) =>
       _onNotifPrefsChanged(_notifPrefs.copyWithEnabled(prayer, enabled));
 
-  Future<void> _checkGpsInBackground({
-    required SavedLocation? savedLocation,
-  }) async {
-    final current = await _locationService.getCurrentPosition();
-    if (current == null || !mounted) {
-      // GPS alınamadı: ilk açılışta prayer loading'i bitir
-      if (savedLocation == null) {
-        setState(() => _isPrayerLoading = false);
+  /// GPS kayıtlı bir yere "varıldığında" o yeri seçer; aynı yerde kalındıkça elle yapılan
+  /// seçime dokunmaz. Hiçbir kayıtlı yere yakın değilse ve gerçekten yer değiştiyse sorar.
+  /// [manual]: yenile düğmesi, bulunulan yeri her durumda uygular.
+  Future<void> _checkGps({bool manual = false}) async {
+    if (_checkingGps) return;
+    _checkingGps = true;
+    try {
+      final current = await _locationService.getCurrentPosition();
+      if (current == null || !mounted) return;
+      setState(() => _currentPosition = current);
+      final lat = current.latitude, lng = current.longitude;
+
+      if (_places.isEmpty) {
+        final p = await _placeAt(lat, lng);
+        setState(() => _places = [p]);
+        await _storageService.saveGpsMark(lat, lng, p.id);
+        await _activate(p);
+        return;
       }
-      return;
-    }
 
-    setState(() => _currentPosition = current);
+      final mark = await _storageService.loadGpsMark();
+      final match = nearestPlace(_places, lat, lng);
+      if (match != null) {
+        await _storageService.saveGpsMark(lat, lng, match.id);
+        if ((manual || match.id != mark?.placeId) && match.id != _activeId) {
+          await _activate(match);
+        }
+        return;
+      }
 
-    if (savedLocation == null) {
-      // İlk açılış: konumu kaydet, şehri bul, vakitleri çek
-      await _storageService.saveLocation(current.latitude, current.longitude);
-      final firstSaved = SavedLocation(
-        latitude: current.latitude,
-        longitude: current.longitude,
-        savedAt: DateTime.now(),
-      );
-      if (mounted) setState(() => _savedLocation = firstSaved);
-
-      await _fetchAndSaveCityInfo(current.latitude, current.longitude);
-      await _loadPrayerTimes(current.latitude, current.longitude);
-      return;
-    }
-
-    // Kayıtlı konumla mesafeyi karşılaştır
-    final distance = LocationUtils.calculateDistanceKm(
-      lat1: savedLocation.latitude,
-      lon1: savedLocation.longitude,
-      lat2: current.latitude,
-      lon2: current.longitude,
-    );
-
-    if (distance >= AppConstants.locationChangeThresholdKm && mounted) {
-      _showLocationUpdateDialog(distance, current);
+      final moved = mark == null ||
+          LocationUtils.calculateDistanceKm(lat1: mark.lat, lon1: mark.lng, lat2: lat, lon2: lng) >=
+              AppConstants.locationChangeThresholdKm;
+      if (!moved && !manual) return;
+      await _storageService.saveGpsMark(lat, lng, '');
+      if (mounted) await _askNewPlace(lat, lng);
+    } catch (_) {
+      // Konum alınamadı: kayıtlı yerle devam
+    } finally {
+      _checkingGps = false;
+      if (mounted && _places.isEmpty) setState(() => _isPrayerLoading = false);
     }
   }
 
-  Future<void> _loadPrayerTimes(double lat, double lng) async {
+  Future<Place> _placeAt(double lat, double lng) async {
+    final a = await _geocodingService.getAddressFromCoordinates(lat, lng);
+    return Place(
+      id: '${DateTime.now().millisecondsSinceEpoch}',
+      city: a?.city ?? '', district: a?.district ?? '', lat: lat, lng: lng,
+    );
+  }
+
+  Future<void> _loadPrayerTimes(Place p) async {
     if (mounted) setState(() { _isPrayerLoading = true; _prayerError = null; });
 
-    final times = await _prayerTimesService.getTodayPrayerTimes(lat, lng);
+    final service = PrayerTimesService(place: p);
+    final times = await service.getTodayPrayerTimes(p.lat, p.lng);
+    if (!mounted || p.id != _activeId) return; // arada başka yer seçildi
 
-    if (mounted) {
-      setState(() {
-        _prayerTimes = times;
-        _isPrayerLoading = false;
-        _prayerError = times == null
-            ? 'Namaz vakitleri yüklenemedi.\nİnternet bağlantınızı kontrol edin.'
-            : null;
+    setState(() {
+      _prayerTimes = times;
+      _isPrayerLoading = false;
+      _prayerError = times == null
+          ? 'Namaz vakitleri yüklenemedi.\nİnternet bağlantınızı kontrol edin.'
+          : null;
+    });
+
+    // Yükleme başarılıysa widget'ı, bildirimleri ve yarınki vakti güncelle
+    if (times != null) {
+      await service.makeActive();
+      _widgetService.updatePrayerWidget(times: times, city: _city);
+      // Önümüzdeki günleri cache'den çek, state'e kaydet ve planla
+      service.getUpcomingDays(p.lat, p.lng).then((days) {
+        if (!mounted || p.id != _activeId) return;
+        setState(() => _upcomingDays = days);
+        NotificationService.scheduleUpcoming(days, prefs: _notifPrefs);
       });
-
-      // Yükleme başarılıysa widget'ı, bildirimleri ve yarınki vakti güncelle
-      if (times != null) {
-        _widgetService.updatePrayerWidget(times: times, city: _city);
-        // Önümüzdeki günleri cache'den çek, state'e kaydet ve planla
-        _prayerTimesService.getUpcomingDays(lat, lng).then((days) {
-          if (mounted) setState(() => _upcomingDays = days);
-          NotificationService.scheduleUpcoming(days, prefs: _notifPrefs);
-        });
-        NotificationService.startLiveNotification(times, tomorrowFajr: _tomorrowFajr);
-        _loadTomorrowFajr(lat, lng);
-        _scheduleMidnightReload();
-      }
+      NotificationService.startLiveNotification(times, tomorrowFajr: _tomorrowFajr);
+      _loadTomorrowFajr(p);
+      _scheduleMidnightReload();
     }
+    _loadOthers();
   }
 
-  Future<void> _loadTomorrowFajr(double lat, double lng) async {
-    final tomorrow = await _prayerTimesService.getTomorrowPrayerTimes(lat, lng);
-    if (!mounted) return;
+  Future<void> _loadTomorrowFajr(Place p) async {
+    final tomorrow = await PrayerTimesService(place: p).getTomorrowPrayerTimes(p.lat, p.lng);
+    if (!mounted || p.id != _activeId) return;
     setState(() => _tomorrowFajr = tomorrow?.fajr);
     // tomorrowFajr geldi → canlı sayacı yeniden başlat (Yatsı sonrası için gerekli)
     if (_prayerTimes != null) {
@@ -332,94 +392,69 @@ class _MainScreenState extends State<MainScreen> {
     final now = DateTime.now();
     final midnight = DateTime(now.year, now.month, now.day + 1);
     _midnightTimer = Timer(midnight.difference(now), () {
-      if (mounted && _savedLocation != null) {
-        _loadPrayerTimes(_savedLocation!.latitude, _savedLocation!.longitude);
-      }
+      final p = _active;
+      if (mounted && p != null) _loadPrayerTimes(p);
     });
   }
 
-  Future<void> _fetchAndSaveCityInfo(double lat, double lng) async {
-    final address =
-        await _geocodingService.getAddressFromCoordinates(lat, lng);
-    if (address == null || !mounted) return;
+  // ── Yeni bir yere gelindi ─────────────────────────────────────────────────────
 
-    await _storageService.saveCityInfo(address.city, address.district);
-    setState(() {
-      _city = address.city;
-      _district = address.district;
-    });
-  }
-
-  // ── Konum Değişikliği Dialog'u ────────────────────────────────────────────────
-
-  void _showLocationUpdateDialog(double distanceKm, Position current) {
-    showDialog<void>(
+  Future<void> _askNewPlace(double lat, double lng) async {
+    final active = _active!;
+    final full = _places.length >= Place.maxPlaces;
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => LocationUpdateDialog(
-        distanceKm: distanceKm,
+      builder: (ctx) => LocationUpdateDialog(
+        distanceKm: active.kmTo(lat, lng),
+        replaces: full ? active.label : null,
         onUpdate: () async {
-          Navigator.of(context).pop();
-          // Yeni konumu kaydet, eski cache'i temizle
-          await _storageService.saveLocation(
-            current.latitude,
-            current.longitude,
-          );
-          await _prayerTimesService.clearCache();
-
+          Navigator.of(ctx).pop();
+          final p = await _placeAt(lat, lng);
           if (!mounted) return;
-          setState(() {
-            _savedLocation = SavedLocation(
-              latitude: current.latitude,
-              longitude: current.longitude,
-              savedAt: DateTime.now(),
-            );
-          });
-
-          await _fetchAndSaveCityInfo(current.latitude, current.longitude);
-          await _loadPrayerTimes(current.latitude, current.longitude);
+          setState(() => _places = full
+              ? [for (final x in _places) x.id == active.id ? p : x]
+              : [..._places, p]);
+          await _storageService.saveGpsMark(lat, lng, p.id);
+          await _activate(p);
         },
-        onKeep: () => Navigator.of(context).pop(),
+        onKeep: () => Navigator.of(ctx).pop(),
       ),
     );
+  }
+
+  // ── Ayarlar: yer ekle / düzenle / sil ─────────────────────────────────────────
+
+  Future<void> _editPlace(Place? old) async {
+    final p = await pickPlace(context, initial: old);
+    if (p == null || !mounted) return;
+    final wasActive = old != null && old.id == _activeId;
+    setState(() => _places = old == null
+        ? [..._places, p]
+        : [for (final x in _places) x.id == old.id ? p : x]);
+    if (wasActive || _places.length == 1) {
+      await _activate(p);
+    } else {
+      await _storageService.savePlaces(_places, _activeId);
+      await _loadOthers();
+    }
+  }
+
+  Future<void> _deletePlace(Place p) async {
+    setState(() => _places = [for (final x in _places) if (x.id != p.id) x]);
+    if (p.id == _activeId) {
+      await _activate(_places.first);
+    } else {
+      await _storageService.savePlaces(_places, _activeId);
+    }
   }
 
   // ── Profil Ekranından Tetiklenen Manuel Yenileme ──────────────────────────────
 
   Future<void> _refreshLocation() async {
     setState(() => _isRefreshing = true);
-
-    final current = await _locationService.getCurrentPosition();
-
-    if (!mounted) {
-      setState(() => _isRefreshing = false);
-      return;
-    }
-
-    if (current == null) {
-      setState(() => _isRefreshing = false);
-      return;
-    }
-
-    setState(() => _currentPosition = current);
-
-    final saved = _savedLocation;
-    if (saved != null) {
-      final distance = LocationUtils.calculateDistanceKm(
-        lat1: saved.latitude,
-        lon1: saved.longitude,
-        lat2: current.latitude,
-        lon2: current.longitude,
-      );
-
-      if (distance >= AppConstants.locationChangeThresholdKm && mounted) {
-        setState(() => _isRefreshing = false);
-        _showLocationUpdateDialog(distance, current);
-        return;
-      }
-    }
-
-    setState(() => _isRefreshing = false);
+    await _checkGps(manual: true);
+    if (mounted) setState(() => _isRefreshing = false);
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────────
@@ -459,6 +494,7 @@ class _MainScreenState extends State<MainScreen> {
             tomorrowFajr:  _tomorrowFajr,
             notifPrefs:    _notifPrefs,
             onNotifToggle: _togglePrayerNotif,
+            others:        [for (final p in _places) if (p.id != _activeId) (place: p, times: _otherTimes[p.id])],
           ),
           AyarlarScreen(
             savedLocation:        _savedLocation,
@@ -469,6 +505,11 @@ class _MainScreenState extends State<MainScreen> {
             onRefresh:            _refreshLocation,
             notifPrefs:           _notifPrefs,
             onNotifPrefsChanged:  _onNotifPrefsChanged,
+            places:               _places,
+            activeId:             _activeId,
+            onSelectPlace:        _activate,
+            onEditPlace:          _editPlace,
+            onDeletePlace:        _deletePlace,
           ),
         ],
       ),

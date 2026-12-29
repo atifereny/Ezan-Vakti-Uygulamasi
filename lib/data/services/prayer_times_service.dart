@@ -7,6 +7,7 @@ import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/location_utils.dart';
 import '../../domain/models/prayer_times.dart';
+import '../../domain/places.dart';
 import 'diyanet_service.dart';
 import 'storage_service.dart';
 
@@ -17,6 +18,20 @@ import 'storage_service.dart';
 /// - Yenileme başarısız olursa eldeki veri kullanılmaya devam eder.
 /// - Bugün hiç yoksa ve internet de yoksa, önceki yılın aynı gününden tahmin gösterilir.
 class PrayerTimesService {
+  /// Verilen yerin kendi önbelleğini kullanır; yer yoksa aktif (widget'ın okuduğu) önbelleği.
+  PrayerTimesService({this.place});
+
+  final Place? place;
+
+  String get _key => place == null ? _keyCache : 'prayer_cache_${place!.id}';
+
+  /// Bu yerin önbelleğini native widget/alarmların okuduğu anahtara kopyalar.
+  Future<void> makeActive() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw != null) await prefs.setString(_keyCache, raw);
+  }
+
   static const _keyCache = 'prayer_cache_v2';
   // Eski (ay bazlı) önbellek anahtarları; temizlenir.
   static const _legacyKeys = [
@@ -48,15 +63,6 @@ class PrayerTimesService {
       for (var i = 0; i <= 30; i++)
         if (cache.days[today.add(Duration(days: i))] case final p?) p,
     ];
-  }
-
-  /// Önbelleği temizler (konum değişikliğinde).
-  Future<void> clearCache() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_keyCache);
-    for (final k in _legacyKeys) {
-      await prefs.remove(k);
-    }
   }
 
   // ── İç yardımcılar ────────────────────────────────────────────────────────
@@ -128,7 +134,8 @@ class PrayerTimesService {
   // Kayıtlı il/ilçe adından Diyanet ilçe kimliği; Türkiye dışında veya ad yoksa null.
   Future<int?> _resolveIlceId(double lat, double lng) async {
     if (!DiyanetService.inTurkey(lat, lng)) return null;
-    final info = await StorageService().loadCityInfo();
+    final p = place;
+    final info = p != null ? (city: p.city, district: p.district) : await StorageService().loadCityInfo();
     if (info == null) return null;
     return DiyanetService.resolveIlceId(info.city, info.district);
   }
@@ -179,7 +186,8 @@ class PrayerTimesService {
 
   Future<_Cache?> _load() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_keyCache);
+    // Yükseltmeden kalan tek önbellek, yerin kendi önbelleği oluşana kadar kullanılır.
+    final raw = prefs.getString(_key) ?? prefs.getString(_keyCache);
     if (raw == null) return null;
     try {
       return _Cache.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -190,7 +198,7 @@ class PrayerTimesService {
 
   Future<void> _save(_Cache c) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyCache, jsonEncode(c.toJson()));
+    await prefs.setString(_key, jsonEncode(c.toJson()));
     for (final k in _legacyKeys) {
       await prefs.remove(k);
     }

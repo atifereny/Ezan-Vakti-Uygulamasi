@@ -18,6 +18,7 @@ class PrayerTimesScreen extends StatelessWidget {
   final String? tomorrowFajr;
   final NotificationPrefs notifPrefs;
   final void Function(String prayer, bool enabled) onNotifToggle;
+  final List<OtherPlace> others;
 
   const PrayerTimesScreen({
     super.key,
@@ -29,22 +30,12 @@ class PrayerTimesScreen extends StatelessWidget {
     this.tomorrowFajr,
     required this.notifPrefs,
     required this.onNotifToggle,
+    this.others = const [],
   });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(body: _buildBody(context));
-  }
-
-  // Cuma günü ve Cuma modu açıksa sela saati ("11:45"), değilse null.
-  String? _selaTime() {
-    final p = prayerTimes;
-    if (p == null || !notifPrefs.cumaEnabled || DateTime.now().weekday != DateTime.friday) {
-      return null;
-    }
-    final parts = p.dhuhr.split(':');
-    final m = int.parse(parts[0]) * 60 + int.parse(parts[1]) - notifPrefs.selaMinutes;
-    return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
   }
 
   Widget _buildBody(BuildContext context) {
@@ -111,29 +102,31 @@ class PrayerTimesScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              // Konum + tarih bilgisi (üst)
-              Positioned(
-                top: 10, left: 16, right: 16,
-                child: _HeroInfoRow(
-                  city: city,
-                  district: district,
-                  selaTime: _selaTime(),
+              // Üstten alta: konum/tarih, sayaç, dini gün. Sütun olduğu için üst üste binmez.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                child: Column(
+                  children: [
+                    _HeroInfoRow(city: city, district: district),
+                    Expanded(
+                      child: Center(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: RepaintBoundary(
+                            child: CountdownCard(
+                              prayerTimes: prayerTimes!,
+                              tomorrowFajr: tomorrowFajr,
+                              selaMinutes: notifPrefs.cumaEnabled ? notifPrefs.selaMinutes : null,
+                              heroMode: true,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Dini gün bildirimi (bugün/yarın bir dini gün yoksa görünmez)
+                    const DiniGunBanner(),
+                  ],
                 ),
-              ),
-              // Sayaç (merkez)
-              Center(
-                child: RepaintBoundary(
-                  child: CountdownCard(
-                    prayerTimes: prayerTimes!,
-                    tomorrowFajr: tomorrowFajr,
-                    heroMode: true,
-                  ),
-                ),
-              ),
-              // Dini gün bildirimi (alt; bugün/yarın bir dini gün yoksa görünmez)
-              const Positioned(
-                bottom: 6, left: 16, right: 16,
-                child: Center(child: DiniGunBanner()),
               ),
             ],
           ),
@@ -146,6 +139,8 @@ class PrayerTimesScreen extends StatelessWidget {
               prayerTimes:   prayerTimes!,
               notifPrefs:    notifPrefs,
               onNotifToggle: onNotifToggle,
+              activeLabel:   district.isNotEmpty ? district : city,
+              others:        others,
             ),
           ),
         ),
@@ -159,14 +154,13 @@ class PrayerTimesScreen extends StatelessWidget {
 class _HeroInfoRow extends StatefulWidget {
   final String city;
   final String district;
-  final String? selaTime;
 
   static const _days = [
     'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe',
     'Cuma', 'Cumartesi', 'Pazar',
   ];
 
-  const _HeroInfoRow({required this.city, required this.district, this.selaTime});
+  const _HeroInfoRow({required this.city, required this.district});
 
   @override
   State<_HeroInfoRow> createState() => _HeroInfoRowState();
@@ -187,7 +181,6 @@ class _HeroInfoRowState extends State<_HeroInfoRow> {
   Widget build(BuildContext context) {
     final city = widget.city;
     final district = widget.district;
-    final selaTime = widget.selaTime;
     final cs = Theme.of(context).colorScheme;
     final muted = cs.onSurface.withValues(alpha: 0.6);
 
@@ -217,15 +210,6 @@ class _HeroInfoRowState extends State<_HeroInfoRow> {
                 fontSize: 11,
               ),
             ),
-            if (selaTime != null)
-              Text(
-                'Cuma selası $selaTime',
-                style: TextStyle(
-                  color: cs.primary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
           ],
         ),
         const Spacer(),

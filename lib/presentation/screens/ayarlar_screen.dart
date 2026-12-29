@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/app_theme.dart';
 import '../../domain/models/notification_prefs.dart';
 import '../../domain/models/saved_location.dart';
+import '../../domain/places.dart';
 import 'notification_settings_screen.dart';
 
 class AyarlarScreen extends StatefulWidget {
@@ -16,6 +17,11 @@ class AyarlarScreen extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final NotificationPrefs notifPrefs;
   final Future<void> Function(NotificationPrefs) onNotifPrefsChanged;
+  final List<Place> places;
+  final String activeId;
+  final void Function(Place) onSelectPlace;
+  final void Function(Place?) onEditPlace;
+  final void Function(Place) onDeletePlace;
 
   const AyarlarScreen({
     super.key,
@@ -27,6 +33,11 @@ class AyarlarScreen extends StatefulWidget {
     required this.onRefresh,
     required this.notifPrefs,
     required this.onNotifPrefsChanged,
+    required this.places,
+    required this.activeId,
+    required this.onSelectPlace,
+    required this.onEditPlace,
+    required this.onDeletePlace,
   });
 
   @override
@@ -96,19 +107,48 @@ class _AyarlarScreenState extends State<AyarlarScreen> {
           _SectionLabel('Konum'),
           const SizedBox(height: 8),
 
-          if (widget.city.isNotEmpty) ...[
-            _InfoCard(
-              title: 'Mevcut Şehir',
-              icon: Icons.location_city,
-              color: cs.primary,
-              children: [
-                _Row(label: 'Şehir', value: widget.city),
-                if (widget.district.isNotEmpty)
-                  _Row(label: 'İlçe', value: widget.district),
-              ],
-            ),
-            const SizedBox(height: 8),
-          ],
+          _InfoCard(
+            title: 'Konumlarım (en çok ${Place.maxPlaces})',
+            icon: Icons.location_city,
+            color: cs.primary,
+            children: [
+              for (final p in widget.places)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  leading: Icon(
+                    p.id == widget.activeId ? Icons.radio_button_checked : Icons.radio_button_off,
+                    color: cs.primary,
+                  ),
+                  title: Text(p.label),
+                  subtitle: Text(p.city),
+                  onTap: () => widget.onSelectPlace(p),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Düzenle',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => widget.onEditPlace(p),
+                      ),
+                      if (widget.places.length > 1)
+                        IconButton(
+                          tooltip: 'Sil',
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: () => widget.onDeletePlace(p),
+                        ),
+                    ],
+                  ),
+                ),
+              if (widget.places.length < Place.maxPlaces)
+                TextButton.icon(
+                  onPressed: () => widget.onEditPlace(null),
+                  icon: const Icon(Icons.add_location_alt_outlined),
+                  label: const Text('Yeni konum ekle'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
 
           if (widget.savedLocation != null) ...[
             _InfoCard(

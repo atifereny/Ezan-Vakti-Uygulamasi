@@ -10,6 +10,7 @@ Türkiye'deki namaz vakitlerini takip etmek için geliştirilmiş Flutter uygula
 - İmsak, Güneş, Öğle, İkindi, Akşam, Yatsı vakitlerini gösterir
 - Şehre göre otomatik vakit hesaplama
 - Şu anki aktif vakit vurgusu
+- En çok 3 kayıtlı konum; ana ekranda sekmelerle geçiş, kayıtlı konuma varınca otomatik seçim
 
 ### Ana Ekran Widget'ı
 - 6 vakit tek bakışta görünür
